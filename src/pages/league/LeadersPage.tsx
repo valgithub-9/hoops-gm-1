@@ -5,6 +5,7 @@ import { Field, Select } from "../../components/ui/Field";
 import { TeamChip } from "../../components/ui/TeamChip";
 import { useLeaders, type LeaderRow } from "../../data/queries";
 import { tr } from "../../i18n";
+import { shortName } from "../../data/season";
 import { cn } from "../../lib/cn";
 import { LeagueShell, useLeague } from "./LeagueShell";
 
@@ -79,7 +80,7 @@ function Leaders() {
                           <span className="num w-[20px] text-right font-mono text-xs text-text-subtle">{i + 1}</span>
                           {t && <TeamChip abbrev={t.abbrev} primary={t.colors.primary} size={22} />}
                           <Link to={`/l/${league.id}/player/${r.player.id}`} className={cn("flex-1 min-w-0 truncate hover:text-accent-text", mine && "text-accent-text font-semibold")}>
-                            {r.player.firstName[0]}. {r.player.lastName}
+                            {shortName(r.player)}
                           </Link>
                           <span className={cn("num font-mono", i === 0 ? "text-scoreboard font-bold" : "text-text")}>{c.format(c.value(r))}</span>
                         </li>

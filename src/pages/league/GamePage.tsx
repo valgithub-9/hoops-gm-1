@@ -6,6 +6,7 @@ import { TeamChip } from "../../components/ui/TeamChip";
 import { useGame } from "../../data/queries";
 import type { PlayEvent, Player } from "../../db";
 import { tr } from "../../i18n";
+import { shortName } from "../../data/season";
 import { cn } from "../../lib/cn";
 import { LeagueShell, useLeague } from "./LeagueShell";
 
@@ -55,7 +56,7 @@ function GameView() {
   const plays = game.playByPlay;
   const name = (id?: string | null) => {
     const p: Player | undefined = id ? players.get(id) : undefined;
-    return p ? `${p.firstName[0]}. ${p.lastName}` : "—";
+    return p ? shortName(p) : "—";
   };
 
   // Line score: each team's points in each period, from the running score at the end of it.

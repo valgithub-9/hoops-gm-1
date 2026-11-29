@@ -63,6 +63,25 @@ export interface NewPlayer {
   portraitSeed: string;
 }
 
+/**
+ * Ratings with a given shape that come out at a given overall: the shape says
+ * what a player is good at relative to himself, the overall says how good he
+ * is. Without a shape, the position's usual profile is used. Shifts every
+ * rating by the same amount until the overall matches (ratings stay 15-99).
+ */
+export function fitRatings(position: Position, target: number, shape?: Partial<Ratings>): Ratings {
+  const r = {} as Ratings;
+  for (const k of RATING_KEYS) r[k] = clamp(shape?.[k] ?? 50 + (PROFILE[position][k] ?? 0), 15, 99);
+  for (let i = 0; i < 20; i++) {
+    const diff = target - overall(position, r);
+    if (diff === 0) break;
+    const step = diff / 1.35 || Math.sign(diff);
+    for (const k of RATING_KEYS) r[k] = clamp(r[k] + step, 15, 99);
+  }
+  for (const k of RATING_KEYS) r[k] = Math.round(r[k]);
+  return r;
+}
+
 export function generatePlayer(rng: Rng, position: Position, talentOffset = 0, fixedAge?: number): NewPlayer {
   const age = fixedAge ?? clamp(Math.round(rng.normal(26, 4)), 19, 37);
   const talent = rng.normal(50, 8) + talentOffset;

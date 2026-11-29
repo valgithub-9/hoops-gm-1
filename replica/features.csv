@@ -31,7 +31,7 @@ Box score 與球員單場數據,game,must,genre,yes,
 2D 俯視比賽回放,game,could,genre,no,
 奢侈稅與球隊老闆滿意度,finances,could,genre,no,奢侈稅線已顯示，並限制 AI 續約；還不會實際扣稅
 帳號登入與跨裝置同步,platform,could,genre,no,
-聯盟編輯器（自訂球員、球隊）,league,could,genre,no,
+聯盟編輯器（自訂球員、球隊）,league,could,genre,partial,可載入聯盟檔案（真實或自編）；遊戲內編輯還沒有
 PWA 離線遊玩,platform,could,genre,no,
 真實 NBA 球隊與球員,licensing,could,yes,skip,NBA／NBPA 授權，無法取得
 真實球員肖像與數據,licensing,could,yes,skip,肖像權與授權

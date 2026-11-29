@@ -219,7 +219,9 @@ function possession(rng: Rng, off: Side, def: Side, injuries: InjuryEvent[], fou
       return 0;
     }
 
-    const shooter = pick(rng, off.floor, (s) => s.usage);
+    // No one takes more than about a third of his lineup's shots, however weak his teammates are.
+    const total = off.floor.reduce((n, s) => n + s.usage, 0);
+    const shooter = pick(rng, off.floor, (s) => Math.min(s.usage, 0.5 * (total - s.usage)));
     const r = shooter.p.ratings;
     const tired = 1 - shooter.energy / 100;
 

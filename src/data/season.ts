@@ -137,4 +137,7 @@ export function newEvent(league: Pick<League, "id" | "season" | "day">, type: Ga
   return { id: crypto.randomUUID(), leagueId: league.id, season: league.season, day: league.day, type, payload, blocksAdvance, read: 0 };
 }
 
-export const fullName = (p: Pick<Player, "firstName" | "lastName">) => `${p.firstName} ${p.lastName}`;
+export const fullName = (p: Pick<Player, "firstName" | "lastName">) => (p.firstName ? `${p.firstName} ${p.lastName}` : p.lastName);
+
+/** "J. Okafor"; single-name players keep just their name. */
+export const shortName = (p: Pick<Player, "firstName" | "lastName">) => (p.firstName ? `${p.firstName[0]}. ${p.lastName}` : p.lastName);

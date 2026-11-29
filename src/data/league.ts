@@ -4,7 +4,8 @@ import {
   type Contract, type Game, type GameEvent, type League, type LeagueSettings, type Player, type PlayerGameStat, type Team, type SaveDb,
 } from "../db/schema";
 import { CITIES, MASCOTS, TEAM_COLORS } from "../engine/names";
-import { askingSalary, generatePlayer, POSITIONS } from "../engine/players";
+import { askingSalary, fitRatings, generatePlayer, overall, POSITIONS } from "../engine/players";
+import { splitName, type CustomLeague, type CustomPlayer } from "./customLeague";
 import { makeRng } from "../engine/rng";
 import { autoRotation, simGame } from "../engine/sim";
 import { applyInjuries, injuryEvents, loadSimTeams, seasonSetup, statRows } from "./season";
@@ -22,6 +23,8 @@ export interface NewLeagueOptions {
   userTeamIndex: number;
   difficulty: League["difficulty"];
   seed: string;
+  /** Start from a league file instead of generated teams (see customLeague.ts). */
+  custom?: CustomLeague;
 }
 
 export interface TeamIdentity { city: string; name: string; abbrev: string; colors: { primary: string; secondary: string } }
@@ -61,14 +64,16 @@ export function defaultSettings(numTeams: number, gamesPerSeason: number): Leagu
 }
 
 export async function createLeague(db: SaveDb, o: NewLeagueOptions): Promise<string> {
-  if (o.numTeams % 2 !== 0 || o.numTeams < 4 || o.numTeams > CITIES.length) throw new Error(tr("隊數必須是 4 到 30 之間的偶數", "Number of teams must be an even number from 4 to 30"));
+  const custom = o.custom;
+  const numTeams = custom ? custom.teams.length : o.numTeams;
+  if (numTeams % 2 !== 0 || numTeams < 4 || numTeams > CITIES.length) throw new Error(tr("隊數必須是 4 到 30 之間的偶數", "Number of teams must be an even number from 4 to 30"));
   const rng = makeRng(`${o.seed}:players`);
-  const settings = defaultSettings(o.numTeams, o.gamesPerSeason);
+  const settings = defaultSettings(numTeams, o.gamesPerSeason);
   const now = new Date().toISOString();
   const leagueId = crypto.randomUUID();
-  const season = START_SEASON;
+  const season = custom?.season ?? START_SEASON;
 
-  const identities = previewTeams(o.seed, o.numTeams);
+  const identities = custom ? [] : previewTeams(o.seed, numTeams);
   const teams: Team[] = [];
   const players: Player[] = [];
   const contracts: Contract[] = [];
@@ -93,6 +98,45 @@ export async function createLeague(db: SaveDb, o: NewLeagueOptions): Promise<str
     return p;
   };
 
+  // A player from a league file: his ratings keep the file's shape and land exactly on its overall.
+  const addCustom = (teamId: string, cp: CustomPlayer) => {
+    const ratings = fitRatings(cp.position, cp.overall, cp.ratings);
+    const ovr = overall(cp.position, ratings);
+    const p: Player = {
+      id: crypto.randomUUID(), leagueId, teamId, ...splitName(cp.name), bornYear: season - cp.age,
+      position: cp.position, heightCm: cp.heightCm, ratings, overall: ovr, potential: Math.max(ovr, cp.potential),
+      injury: cp.injury, draft: null, isProspect: 0, retiredSeason: ACTIVE, portraitSeed: Math.floor(rng() * 1e9).toString(36),
+    };
+    players.push(p);
+    if (teamId !== FREE_AGENT) {
+      contracts.push({
+        id: crypto.randomUUID(), leagueId, playerId: p.id, teamId, salaryPerYear: cp.contract.salary,
+        startSeason: season, endSeason: season + cp.contract.years - 1,
+        type: cp.contract.salary <= settings.minSalary ? "minimum" : "standard", option: null,
+      });
+    }
+    return p;
+  };
+
+  if (custom) {
+    // Conferences must split evenly for the playoff bracket; if the file's do not, split by order.
+    const east = custom.teams.filter((t) => t.conference === 0).length;
+    const balanced = east === numTeams / 2;
+    custom.teams.forEach((ct, i) => {
+      const teamId = crypto.randomUUID();
+      const sorted = [...ct.players].sort((a, b) => b.overall - a.overall);
+      const roster = sorted.slice(0, settings.rosterMax).map((cp) => addCustom(teamId, cp));
+      for (const cp of sorted.slice(settings.rosterMax)) addCustom(FREE_AGENT, cp); // the rest become free agents
+      while (roster.length < settings.rosterMin) roster.push(addPlayer(teamId, rng.pick(POSITIONS), 0));
+      teams.push({
+        id: teamId, leagueId, city: ct.city, name: ct.name, abbrev: ct.abbrev, colors: ct.colors,
+        crestSeed: Math.floor(rng() * 1e9).toString(36),
+        conference: balanced ? ct.conference : i < numTeams / 2 ? 0 : 1,
+        division: 0, isUser: i === o.userTeamIndex, strategy: "contending", rotation: autoRotation(roster),
+      });
+    });
+  }
+
   identities.forEach((id, i) => {
     const teamId = crypto.randomUUID();
     // +3.5: starts the league at the talent level it settles at once drafts,
@@ -104,7 +148,7 @@ export async function createLeague(db: SaveDb, o: NewLeagueOptions): Promise<str
     teams.push({
       id: teamId, leagueId, ...id,
       crestSeed: Math.floor(rng() * 1e9).toString(36),
-      conference: i < o.numTeams / 2 ? 0 : 1,
+      conference: i < numTeams / 2 ? 0 : 1,
       division: 0,
       isUser: i === o.userTeamIndex,
       strategy: "contending",
@@ -113,8 +157,16 @@ export async function createLeague(db: SaveDb, o: NewLeagueOptions): Promise<str
   });
   for (let i = 0; i < FREE_AGENT_POOL; i++) addPlayer(FREE_AGENT, rng.pick(POSITIONS), -0.5);
 
-  // Starting payrolls fit under the cap: deals for talented teams were signed earlier, for less.
-  const target = settings.salaryCap * 0.98;
+  const payrollOf = (teamId: string) => contracts.filter((c) => c.teamId === teamId).reduce((n, c) => n + c.salaryPerYear, 0);
+  if (custom) {
+    // Real contracts stay as they are; the cap is set from the file, or just under the median payroll.
+    const sortedPay = teams.map((t) => payrollOf(t.id)).sort((a, b) => a - b);
+    const median = sortedPay[Math.floor(sortedPay.length / 2)];
+    settings.salaryCap = custom.salaryCap || Math.round((median * 0.93) / 100) * 100;
+    settings.luxuryTax = custom.luxuryTax || Math.round((settings.salaryCap * 1.215) / 100) * 100;
+  }
+  // Generated leagues: starting payrolls fit under the cap, as if deals for talented teams were signed earlier, for less.
+  const target = custom ? Infinity : settings.salaryCap * 0.98;
   for (const t of teams) {
     const mine = contracts.filter((c) => c.teamId === t.id);
     const total = mine.reduce((n, c) => n + c.salaryPerYear, 0);
@@ -124,7 +176,7 @@ export async function createLeague(db: SaveDb, o: NewLeagueOptions): Promise<str
   }
 
   const league: League = {
-    id: leagueId, name: o.name.trim() || tr("我的聯盟", "My League"), seed: o.seed,
+    id: leagueId, name: o.name.trim() || custom?.name || tr("我的聯盟", "My League"), seed: o.seed,
     userTeamId: teams[o.userTeamIndex].id, difficulty: o.difficulty,
     season, phase: "regular", day: 0, settings, schemaVersion: SCHEMA_VERSION,
     createdAt: now, updatedAt: now,

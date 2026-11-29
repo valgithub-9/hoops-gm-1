@@ -5,12 +5,13 @@ import { Scoreboard } from "../../components/ui/Scoreboard";
 import { useBoxScore, type BoxScore } from "../../data/queries";
 import { LeagueShell, useLeague } from "./LeagueShell";
 import { tr } from "../../i18n";
+import { shortName } from "../../data/season";
 
 type Line = BoxScore["lines"][number];
 const shoot = (m: number, a: number) => `${m}-${a}`;
 
 const columns = (leagueId: string): Column<Line>[] => [
-  { key: "name", header: tr("球員", "Player"), sticky: true, cell: (l) => <Link to={`/l/${leagueId}/player/${l.playerId}`} className="font-medium hover:text-accent-text">{l.player.firstName[0]}. {l.player.lastName}</Link> },
+  { key: "name", header: tr("球員", "Player"), sticky: true, cell: (l) => <Link to={`/l/${leagueId}/player/${l.playerId}`} className="font-medium hover:text-accent-text">{shortName(l.player)}</Link> },
   { key: "min", header: tr("分", "Min"), numeric: true, cell: (l) => l.min, sortValue: (l) => l.min },
   { key: "pts", header: tr("得分", "Pts"), numeric: true, cell: (l) => <span className="font-bold text-text">{l.pts}</span>, sortValue: (l) => l.pts },
   { key: "reb", header: tr("籃板", "Reb"), numeric: true, cell: (l) => l.reb, sortValue: (l) => l.reb },

@@ -14,6 +14,7 @@ import { cn } from "../../lib/cn";
 import { sim } from "../../worker/client";
 import { LeagueShell, useLeague } from "./LeagueShell";
 import { tr } from "../../i18n";
+import { shortName } from "../../data/season";
 
 // S14
 function Draft() {
@@ -94,7 +95,7 @@ function Draft() {
 
 function PickedName({ player, leagueId }: { player?: Player; leagueId: string }) {
   if (!player) return <span>—</span>;
-  return <Link to={`/l/${leagueId}/player/${player.id}`} className="hover:underline">{player.firstName[0]}. {player.lastName} <span className="text-text-subtle">{player.position}</span></Link>;
+  return <Link to={`/l/${leagueId}/player/${player.id}`} className="hover:underline">{shortName(player)} <span className="text-text-subtle">{player.position}</span></Link>;
 }
 
 export function DraftPage() {
